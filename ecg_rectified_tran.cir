@@ -1,0 +1,75 @@
+* KIE2004 ECG Holter Amplifier - Rectified Transient Netlist
+
+* Clamped TL072 Model for Transient Analysis with IQ = 1.4 mA
+* Output clamps at +/-10.5V on +/-12V rails
+.subckt OPAMP_TL072 INP INM OUT VCC VEE
+Rin INP INM 1e12
+G1 0 INT INP INM 1e-3
+R1 INT 0 200e6
+C1 INT 0 53.05e-12
+B1 OUT 0 V=limit(V(INT), -10.5, 10.5)
+Rout OUT 0 50
+R_IQ VCC VEE 17.14k
+.ends OPAMP_TL072
+
+
+VCC vcc 0 DC 12
+VEE vee 0 DC -12
+
+* 2mV p-p 100Hz differential signal + 50Hz 500mV common-mode hum on body
+VCM vcm_node 0 SINE(0 0.5 50)
+R_body_cm vcm_node vbody 10k
+R_rl_skin vrld_patient vbody 1k
+
+VDM vdm_node 0 SINE(0 1m 100)
+E_LA la 0 vbody 0 1.0
+E_LA_diff la_in la vdm_node 0 0.5
+E_RA ra 0 vbody 0 1.0
+E_RA_diff ra_in ra vdm_node 0 -0.5
+
+* 1. Input Buffers
+XBUF_LA la_in vbuf_la vbuf_la vcc vee OPAMP_TL072
+XBUF_RA ra_in vbuf_ra vbuf_ra vcc vee OPAMP_TL072
+
+* 2. IA Pre-Amp Stage
+XIA_TOP vbuf_la via_inv1 via_out1 vcc vee OPAMP_TL072
+XIA_BOT vbuf_ra via_inv2 via_out2 vcc vee OPAMP_TL072
+R4 via_inv1 via_inv2 20k
+R5_TOP via_out1 via_inv1 100k
+R5_BOT via_out2 via_inv2 100k
+
+* Right-Leg Drive
+R2 vbuf_la vrld_inv 10k
+R3 vbuf_ra vrld_inv 10k
+XRLD 0 vrld_inv vrld_out vcc vee OPAMP_TL072
+C1 vrld_out vrld_inv 1n
+Rf_rld vrld_out vrld_inv 1Meg
+R1 vrld_out vrld_patient 100k
+
+* 3. Difference Amplifier Stage (VO1) with 0.1% tolerance
+XDIF via_dif_p via_dif_m vo1 vcc vee OPAMP_TL072
+R6_TOP via_out1 via_dif_m 10.00k
+R7_TOP vo1 via_dif_m 100.0k
+R6_BOT via_out2 via_dif_p 10.01k
+R7_BOT via_dif_p 0 99.90k
+
+* 4. 2nd-Order HPF (fc = 50 Hz)
+C2 vo1 vhpf_mid 100n
+C3 vhpf_mid vhpf_p 100n
+R10 vhpf_mid vhpf_out 31.83k
+R9 vhpf_p 0 31.83k
+XHPF vhpf_p vhpf_m vhpf_out vcc vee OPAMP_TL072
+R11 vhpf_out vhpf_m 5.86k
+R12 vhpf_m 0 10k
+
+* 5. 2nd-Order LPF (fc = 200 Hz)
+R13 vhpf_out vlpf_mid 7.96k
+R14 vlpf_mid vlpf_p 7.96k
+C5 vlpf_mid vo2 100n
+C4 vlpf_p 0 100n
+XLPF vlpf_p vlpf_m vo2 vcc vee OPAMP_TL072
+R15 vo2 vlpf_m 5.86k
+R16 vlpf_m 0 10k
+
+.tran 0 60m 0 20u
+.end

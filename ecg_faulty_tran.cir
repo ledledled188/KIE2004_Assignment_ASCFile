@@ -1,0 +1,74 @@
+* KIE2004 ECG Holter Amplifier - Faulty Netlist (Figure 2 as drawn)
+
+* Clamped TL072 Model for Transient Analysis with IQ = 1.4 mA
+* Output clamps at +/-10.5V on +/-12V rails
+.subckt OPAMP_TL072 INP INM OUT VCC VEE
+Rin INP INM 1e12
+G1 0 INT INP INM 1e-3
+R1 INT 0 200e6
+C1 INT 0 53.05e-12
+B1 OUT 0 V=limit(V(INT), -10.5, 10.5)
+Rout OUT 0 50
+R_IQ VCC VEE 17.14k
+.ends OPAMP_TL072
+
+
+VCC vcc 0 DC 12
+VEE vee 0 DC -12
+
+VCM vcm_node 0 SINE(0 0.5 50)
+R_body_cm vcm_node vbody 10k
+R_rl_skin vrld_patient vbody 1k
+
+VDM vdm_node 0 SINE(0 1m 100)
+E_LA la 0 vbody 0 1.0
+E_LA_diff la_in la vdm_node 0 0.5
+E_RA ra 0 vbody 0 1.0
+E_RA_diff ra_in ra vdm_node 0 -0.5
+
+* Input Buffers (wired properly as unity-gain black-box BUFFER blocks)
+XBUF_LA la_in vbuf_la vbuf_la vcc vee OPAMP_TL072
+XBUF_RA ra_in vbuf_ra vbuf_ra vcc vee OPAMP_TL072
+
+* IA Pre-Amp (wired properly in Figure 2)
+XIA_TOP vbuf_la via_inv1 via_out1 vcc vee OPAMP_TL072
+XIA_BOT vbuf_ra via_inv2 via_out2 vcc vee OPAMP_TL072
+R4 via_inv1 via_inv2 20k
+R5_TOP via_out1 via_inv1 100k
+R5_BOT via_out2 via_inv2 100k
+
+* RLD as drawn in Figure 2 (pure C1 integrator without parallel DC feedback)
+R2 vbuf_la vrld_inv 10k
+R3 vbuf_ra vrld_inv 10k
+XRLD 0 vrld_inv vrld_out vcc vee OPAMP_TL072
+C1 vrld_out vrld_inv 1n
+R1 vrld_out vrld_patient 100k
+
+* FAULT 1: Difference OpAmp feedback R7 wired to Pin 5 (+) and ground R7 to Pin 6 (-) -> positive feedback latchup at VO1
+XDIF via_dif_p via_dif_m vo1 vcc vee OPAMP_TL072
+R6_TOP via_out1 via_dif_p 10k
+R7_TOP vo1 via_dif_p 100k
+R6_BOT via_out2 via_dif_m 10k
+R7_BOT via_dif_m 0 100k
+
+* FAULT 2 & 3: Redundant R8 shunt at VO1; R9 tied to C2-C3 junction instead of Pin 3+
+R8 vo1 0 10k
+C2 vo1 vhpf_mid 100n
+R9 vhpf_mid 0 31.83k
+R10 vhpf_mid vhpf_out 31.83k
+C3 vhpf_mid vhpf_p 100n
+XHPF vhpf_p vhpf_m vhpf_out vcc vee OPAMP_TL072
+R11 vhpf_out vhpf_m 5.86k
+R12 vhpf_m 0 10k
+
+* LPF (wired properly as in Figure 2)
+R13 vhpf_out vlpf_mid 7.96k
+R14 vlpf_mid vlpf_p 7.96k
+C5 vlpf_mid vo2 100n
+C4 vlpf_p 0 100n
+XLPF vlpf_p vlpf_m vo2 vcc vee OPAMP_TL072
+R15 vo2 vlpf_m 5.86k
+R16 vlpf_m 0 10k
+
+.tran 0 60m 0 20u
+.end
